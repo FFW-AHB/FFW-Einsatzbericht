@@ -1,0 +1,58 @@
+# Local application data and generated documents
+/local-data/
+settings.json
+settings-defaults.json
+reports/
+photos/
+export/
+*.pdf
+
+# Build output and local image drafts
+/dist/
+/DerivedData/
+/build/
+/generated_images/
+/*.app
+/*.apk
+/*.aab
+/*.ipa
+/FFW-Einsatzbericht
+/FFW-Einsatzbericht.exe
+/*.test
+*.dSYM/
+*.log
+
+# Local Xcode and IDE state
+**/xcuserdata/
+*.xcuserstate
+/native/ios/Signing.local.xcconfig
+*.local.xcconfig
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Private signing material and local environment
+*.p12
+*.pfx
+*.pem
+*.crt
+*.cer
+*.der
+*.p8
+*.csr
+*.key
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
+!.env.example
+local.properties
+
+# Temporary Windows icon resource
+/ffw_icon_windows_*.syso
+
+# Local downloads of CI build artifacts
+/artifacts/

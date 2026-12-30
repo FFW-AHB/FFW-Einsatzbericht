@@ -1,0 +1,147 @@
+name: Build Feuerwehr Berichte
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Zielplattform
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - ios
+          - android
+          - macos-intel
+          - macos-arm
+          - windows
+          - linux-amd64
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+    steps:
+      - id: targets
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          matrix=$(jq -cn --arg platform "$PLATFORM" '[
+            {platform:"ios", runner:"macos-26"},
+            {platform:"android", runner:"ubuntu-24.04"},
+            {platform:"macos-intel", runner:"macos-26-intel"},
+            {platform:"macos-arm", runner:"macos-26"},
+            {platform:"windows", runner:"windows-2025"},
+            {platform:"linux-amd64", runner:"ubuntu-24.04"}
+          ] | map(select($platform == "all" or .platform == $platform))')
+          test "$(jq length <<< "$matrix")" -gt 0
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.platform }}
+    needs: select
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # Include tags even when building a branch rather than a tag ref.
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            go.desktop.sum
+      - name: Install Linux dependencies
+        if: matrix.platform == 'linux-amd64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Install Windows toolchain
+        if: matrix.platform == 'windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-binutils
+      - name: Set up Android SDK
+        if: matrix.platform == 'android'
+        run: |
+          export JAVA_HOME="${JAVA_HOME_17_X64:?Java 17 missing}"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          sdk="${ANDROID_HOME:?Android SDK missing}"
+          "$sdk/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          echo "ANDROID_PLATFORM=android-36" >> "$GITHUB_ENV"
+          echo "ANDROID_BUILD_TOOLS=36.0.0" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$sdk/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - name: Test Go code
+        if: matrix.platform != 'windows' && matrix.platform != 'android'
+        run: |
+          go test ./...
+          go vet ./...
+      - name: Test Android shared Go code on host
+        if: matrix.platform == 'android'
+        run: go test ./internal/model ./internal/store ./internal/pdf ./tools/...
+      - name: Build unsigned iOS device app
+        if: matrix.platform == 'ios'
+        run: |
+          xcodebuild -version
+          ./tools/build-ios.sh --unsigned
+          mkdir -p artifacts
+          tar -czf artifacts/FFW-Einsatzbericht-ios-arm64-unsigned.tar.gz -C dist/ios-unsigned FFW-Einsatzbericht.app
+      - name: Build unsigned Android APK
+        if: matrix.platform == 'android'
+        run: |
+          ./tools/build-android.sh --unsigned
+          mkdir -p artifacts
+          cp dist/FFW-Einsatzbericht-unsigned.apk artifacts/FFW-Einsatzbericht-android-arm64-unsigned.apk
+      - name: Build macOS app
+        if: matrix.platform == 'macos-intel' || matrix.platform == 'macos-arm'
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          case "$PLATFORM" in macos-intel) expected=amd64;; macos-arm) expected=arm64;; esac
+          test "$(go env GOARCH)" = "$expected"
+          ./tools/build-macos.sh
+          codesign --verify --strict 'dist/macos/Feuerwehr Berichte.app'
+          mkdir -p artifacts
+          tar -czf "artifacts/FFW-Einsatzbericht-$PLATFORM.tar.gz" -C dist/macos 'Feuerwehr Berichte.app'
+      - name: Build Windows executable
+        if: matrix.platform == 'windows'
+        shell: msys2 {0}
+        run: |
+          test "$(go env GOARCH)" = amd64
+          ./tools/build-desktop.sh
+          CGO_ENABLED=1 go test -mod=readonly -modfile=go.desktop.mod ./...
+          mkdir -p artifacts
+          cp dist/desktop/FFW-Einsatzbericht.exe artifacts/FFW-Einsatzbericht-windows-amd64.exe
+      - name: Build Linux executable
+        if: matrix.platform == 'linux-amd64'
+        run: |
+          test "$(go env GOARCH)" = amd64
+          ./tools/build-desktop.sh
+          mkdir -p artifacts
+          tar -czf artifacts/FFW-Einsatzbericht-linux-amd64.tar.gz -C dist/desktop .
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: FFW-Einsatzbericht-${{ matrix.platform }}
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14

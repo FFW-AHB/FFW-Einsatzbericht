@@ -1,0 +1,8 @@
+Material Design Icons by Pictogrammers (https://pictogrammers.com/library/mdi/).
+These SVG paths were extracted from the MaterialCommunityIcons font distributed
+with @expo/vector-icons / react-native-vector-icons in the reference project;
+converted to SVG outlines, scaled and recolored for this application.
+The icons are governed by the upstream Apache 2.0 license for MDI icons/fonts:
+https://pictogrammers.com/docs/general/license/
+See LICENSE-Apache-2.0.txt. The adjacent MIT license preserves the React Native
+Vector Icons wrapper attribution. The exact upstream font release is not recorded.

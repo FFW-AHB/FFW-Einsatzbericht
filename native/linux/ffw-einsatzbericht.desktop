@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Feuerwehr Berichte
+Comment=Lokale Feuerwehr-Dokumentation
+Exec=FFW-Einsatzbericht
+Icon=ffw-einsatzbericht
+Terminal=false
+Categories=Office;

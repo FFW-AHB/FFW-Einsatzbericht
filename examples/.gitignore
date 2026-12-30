@@ -1,0 +1,4 @@
+# Only these deliberately published synthetic PDF test fixtures are exempt.
+!/public-test-pdf-cert.pem
+!/public-test-pdf-key.pem
+!/public-test-pdf.p12
